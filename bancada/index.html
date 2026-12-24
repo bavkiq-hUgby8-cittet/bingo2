@@ -5,7 +5,7 @@
 <script>
 const jogo=new URLSearchParams(location.search).get('jogo');
 const tv=document.getElementById('tv');
-tv.src=jogo==='palavra'?'../../qualeapalavra2/25d/':jogo==='musica'?'../../karaoke/?sala=testevini24':'../index.html?rapido=1';
+tv.src=jogo==='palavra'?'../../qualeapalavra2/25d/':jogo==='musica'?'../../karaoke/?sala=testevini24':'../index.html?rapido=1&t='+Date.now();
 document.getElementById('abrir').onclick=()=>{const d=tv.contentDocument;const u=(d.querySelector('.url-sala')||{}).textContent||(d.querySelector('#qrLink')||{}).href||(d.querySelector('a[href*="jogador.html"]')||{}).href;
-document.getElementById('info').textContent=u?'ok':'sem link';if(u){document.getElementById('c1').src=u;document.getElementById('c2').src=u;}};
+document.getElementById('info').textContent=u?'ok':'sem link';if(u){const v=u+(u.includes('?')?'&':'?')+'t='+Date.now();document.getElementById('c1').src=v;setTimeout(()=>{document.getElementById('c2').src=v;},1500);}};
 </script></body></html>
