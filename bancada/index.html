@@ -5,6 +5,8 @@
 <script>
 const jogo=new URLSearchParams(location.search).get('jogo');
 const tv=document.getElementById('tv');
+// o navegador de teste não abre conexão de dentro de um quadro: os quadros usam a conexão desta página
+setInterval(()=>['tv','c1','c2'].forEach(i=>{try{const w=document.getElementById(i).contentWindow;if(w.location.href!=='about:blank'&&w.WebSocket!==WebSocket)w.WebSocket=WebSocket;}catch(e){}}),1);
 tv.src=jogo==='palavra'?'../../qualeapalavra2/25d/':jogo==='musica'?'../../karaoke/?sala=testevini24':'../index.html?rapido=1&t='+Date.now();
 document.getElementById('abrir').onclick=()=>{const d=tv.contentDocument;const u=(d.querySelector('.url-sala')||{}).textContent||(d.querySelector('#qrLink')||{}).href||(d.querySelector('a[href*="jogador.html"]')||{}).href;
 document.getElementById('info').textContent=u?'ok':'sem link';if(u){const v=u+(u.includes('?')?'&':'?')+'t='+Date.now();document.getElementById('c1').src=v;setTimeout(()=>{document.getElementById('c2').src=v;},1500);}};
