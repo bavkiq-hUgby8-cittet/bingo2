@@ -12,8 +12,9 @@
   const BROKERS = LOCAL && PARAMS.get('broker') ? PARAMS.get('broker').split(',') : [
     'wss://broker.emqx.io:8084/mqtt',
     'wss://broker.hivemq.com:8884/mqtt',
-    'wss://mqtt.eclipseprojects.io:443/mqtt'
+    'wss://public.cloud.shiftr.io:443/'       // porta comum: passa em redes que bloqueiam as outras duas
   ];
+  const ACESSO = { 'wss://public.cloud.shiftr.io:443/': { username: 'public', password: 'public' } };   // acesso aberto do próprio servidor
   const NS = 'bingofamilia1/';
   const GUARDADO = 'bingo_tv_v2';
   const REENVIO = 2000;      // jogada sem confirmação é mandada de novo
@@ -123,7 +124,7 @@
     BROKERS.forEach((url) => {
       let c;
       try {
-        c = global.mqtt.connect(url, { clientId: 'bingo' + rid(12), clean: true, resubscribe: false, reconnectPeriod: 3000, connectTimeout: 10000, keepalive: 25 });
+        c = global.mqtt.connect(url, Object.assign({ clientId: 'bingo' + rid(12), clean: true, resubscribe: false, reconnectPeriod: 3000, connectTimeout: 10000, keepalive: 25 }, ACESSO[url]));
       } catch (e) { return; }
       clientes.push(c);
       c.on('connect', () => {
