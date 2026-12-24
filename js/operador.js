@@ -355,6 +355,7 @@ function entrarJogo(salaId) {
   vitoriaMostrada = false;
   document.getElementById('telaInicial').style.display = 'none';
   document.getElementById('telaJogo').classList.add('active');
+  window.scrollTo(0, 0);
   ouvir(db.ref('salas/' + salaId), 'value', aoAtualizarSala);
   const refReacoes = db.ref('salas/' + salaId + '/reacoes');
   const inicioReacoes = Date.now();
@@ -1054,6 +1055,7 @@ function voltarInicio() {
   salaAtualData = null;
   document.getElementById('telaInicial').style.display = 'grid';
   document.getElementById('telaJogo').classList.remove('active');
+  window.scrollTo(0, 0);
   document.getElementById('alertasTopo').classList.remove('active');
   pararAnimacaoBolas();
   esconderAnimacao();
