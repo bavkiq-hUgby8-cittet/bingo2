@@ -1,9 +1,10 @@
-<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Rede</title></head><body><ul id="l"></ul>
-<script src="../js/vendor/mqtt.min.js"></script><script>
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Rede 2</title></head><body><ul id="l"></ul>
+<script src="../js/vendor/mqtt.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/12.6.0/firebase-app-compat.js"></script><script src="https://www.gstatic.com/firebasejs/12.6.0/firebase-database-compat.js"></script><script>
 const l=document.getElementById('l');const d=t=>{const i=document.createElement('li');i.textContent=(performance.now()/1000).toFixed(1)+'s '+t;l.appendChild(i);};
-d('mqtt '+(typeof mqtt)+' '+(window.mqtt&&typeof mqtt.connect));
-['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://mqtt.eclipseprojects.io:443/mqtt','wss://test.mosquitto.org:8081/mqtt','wss://echo.websocket.org/'].forEach(u=>{
- try{const w=new WebSocket(u,u.includes('mqtt')?'mqtt':undefined);w.onopen=()=>{d('aberto '+u);w.close();};w.onclose=e=>d('fechado '+u+' '+e.code);}catch(e){d('erro '+u+' '+e.message);}
- if(u.includes('mqtt'))try{const c=mqtt.connect(u,{clientId:'t'+Math.random().toString(36).slice(2),connectTimeout:8000});c.on('connect',()=>d('MQTT OK '+u));c.on('error',e=>d('MQTT erro '+u+' '+e.message));}catch(e){d('MQTT exc '+e.message);}
-});
+const app=firebase.initializeApp({databaseURL:'https://karaoke-46db0-default-rtdb.firebaseio.com'},'ponte');const db=app.database();
+db.ref('.info/connected').on('value',s=>d('banco ligado: '+s.val()));
+const r=db.ref('bingofamilia1/teste');r.on('value',s=>d('leu: '+JSON.stringify(s.val())),e=>d('leitura negada '+e.message));
+r.set({t:'ola'}).then(()=>{d('gravou');return r.remove();}).then(()=>d('apagou')).catch(e=>d('gravação negada '+e.message));
+[['wss://public.cloud.shiftr.io:443/',{username:'public',password:'public'}],['wss://mqtt.eclipseprojects.io/mqtt',{}]].forEach(([u,o])=>{const c=mqtt.connect(u,{clientId:'t'+Math.random().toString(36).slice(2),connectTimeout:15000,...o});c.on('connect',()=>d('MQTT OK '+u));c.on('error',e=>d('MQTT erro '+u+' '+e.message));});
 </script></body></html>
