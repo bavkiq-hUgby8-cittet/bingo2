@@ -1,0 +1,11 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Bancada de teste</title>
+<style>body{margin:0;display:grid;grid-template-columns:2fr 1fr 1fr;gap:4px;background:#222;color:#fff;font:14px sans-serif}iframe{width:100%;height:740px;border:0;background:#fff}header{grid-column:1/4;padding:4px}</style></head><body>
+<header><button id="abrir">Abrir celulares</button> <span id="info"></span></header>
+<iframe id="tv" title="TV"></iframe><iframe id="c1" title="Celular 1"></iframe><iframe id="c2" title="Celular 2"></iframe>
+<script>
+const jogo=new URLSearchParams(location.search).get('jogo');
+const tv=document.getElementById('tv');
+tv.src=jogo==='palavra'?'../../qualeapalavra2/25d/':jogo==='musica'?'../../karaoke/?sala=testevini24':'../index.html?rapido=1';
+document.getElementById('abrir').onclick=()=>{const d=tv.contentDocument;const u=(d.querySelector('.url-sala')||{}).textContent||(d.querySelector('#qrLink')||{}).href||(d.querySelector('a[href*="jogador.html"]')||{}).href;
+document.getElementById('info').textContent=u?'ok':'sem link';if(u){document.getElementById('c1').src=u;document.getElementById('c2').src=u;}};
+</script></body></html>

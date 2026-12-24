@@ -1,4 +1,4 @@
-/* Celular do jogador — Bingo dos Veloso, Natal 2026. */
+/* Celular do jogador, Bingo da Família, Natal 2026. */
 let db = null;
 let salaId = null;
 let sala = null;
@@ -26,14 +26,17 @@ function iniciarJogador() {
     return;
   }
   try {
-    db = iniciarFirebase();
+    db = Ponte.abrirCelular(salaId);
   } catch (erro) {
-    definirBanner(textoBannerFirebase(erro), false);
     atualizarStatusConexao(false);
-    mostrarErro('Sem conexão', mensagemErroFirebase(erro));
+    mostrarErro('Sem conexão', mensagemErro(erro));
     return;
   }
-  vigiarFirebase(db, atualizarStatusConexao);
+  db.ref('.info/connected').on('value', (snap) => {
+    atualizarStatusConexao(snap.val() === true);
+    if (snap.val() === true) definirBanner('');
+    else if (db.telaoSumiu()) definirBanner('A TV parou de responder. Suas marcações ficam guardadas e seguem quando ela voltar.');
+  });
   document.getElementById('formCadastro').addEventListener('submit', (e) => {
     e.preventDefault();
     entrarNoBingo();
@@ -95,15 +98,15 @@ async function carregarSala() {
     const snap = await comTempo(db.ref('salas/' + salaId).once('value'));
     sala = snap.val();
     if (!sala || !sala.ativa) {
-      mostrarErro('Sala não encontrada', 'Esta sala não existe ou foi encerrada.');
+      mostrarErro('Sala encerrada', 'Esta sala foi encerrada. Leia o QR code da sala nova na TV.');
       return;
     }
     document.getElementById('salaNome').textContent = sala.nome || 'Sala';
     document.getElementById('qtdCartelas').textContent = String(sala.cartelasPorJogador || 1);
     mostrarTela('telaCadastro');
   } catch (erro) {
-    definirBanner(textoBannerFirebase(erro), true);
-    mostrarErro('Sem conexão', mensagemErroFirebase(erro));
+    mostrarErro('Sem conexão', mensagemErro(erro));
+    setTimeout(carregarSala, 3000);
   } finally {
     hideLoading();
   }
@@ -112,6 +115,7 @@ async function carregarSala() {
 async function verificarJogadorExistente() {
   showLoading();
   try {
+    db.usarJogador(jogadorId);
     const jSnap = await comTempo(db.ref('jogadores/' + jogadorId).once('value'));
     jogador = jSnap.val();
     if (!jogador || jogador.salaId !== salaId) {
@@ -133,9 +137,8 @@ async function verificarJogadorExistente() {
     else mostrarAguardo();
     escutarMudancas();
   } catch (erro) {
-    localStorage.removeItem('bingo_jogador_' + salaId);
-    showToast(mensagemErroFirebase(erro));
-    carregarSala();
+    mostrarErro('Sem conexão', mensagemErro(erro));
+    setTimeout(verificarJogadorExistente, 3000);
   } finally {
     hideLoading();
   }
@@ -186,15 +189,17 @@ async function entrarNoBingo() {
       ultimoResultado: null,
       entradaEm: Date.now()
     };
-    await comTempo(db.ref('jogadores/' + jogadorId).set(jogador));
+    await comTempo(db.entrar(jogadorId, jogador), 20000);
     localStorage.setItem('bingo_jogador_' + salaId, jogadorId);
     if (sala.jogando && !sala.superVencedor) iniciarJogo();
     else mostrarAguardo();
     escutarMudancas();
     showToast('Bem-vindo, ' + nome + '!');
   } catch (erro) {
-    definirBanner(textoBannerFirebase(erro), true);
-    showToast(mensagemErroFirebase(erro));
+    db.desistir();
+    jogadorId = null;
+    jogador = null;
+    showToast(mensagemErro(erro));
   } finally {
     hideLoading();
   }
@@ -206,11 +211,9 @@ function mostrarAguardo() {
   document.getElementById('aguardoCartelas').textContent = String(jogador.cartelas.length);
   if (contagemLigada) return;
   contagemLigada = true;
-  db.ref('jogadores').on('value', (snap) => {
-    const todos = snap.val() || {};
-    const total = Object.values(todos).filter((j) => j && j.salaId === salaId).length;
+  db.ref('salas/' + salaId + '/totalJogadores').on('value', (snap) => {
     const el = document.getElementById('aguardoJogadores');
-    if (el) el.textContent = String(total);
+    if (el) el.textContent = String(snap.val() || 1);
   });
 }
 
@@ -260,7 +263,7 @@ function renderizarCartelas() {
         celula.id = 'num-' + idx + '-' + n;
         if (n === 0) {
           celula.classList.add('coringa');
-          celula.textContent = 'V';
+          celula.textContent = '⭐';
           celula.disabled = true;
           celula.setAttribute('aria-label', 'Coringa');
         } else {
@@ -324,19 +327,9 @@ async function marcarNumero(cartIdx, num) {
   cartelasRenderizadas = JSON.stringify(jogador.cartelas) + '|' + cartelaAtual;
   playSound('ploc');
   if (navigator.vibrate) navigator.vibrate(30);
-  try {
-    await comTempo(db.ref('jogadores/' + jogadorId + '/cartelas/' + cartIdx + '/marcados').set(marcados));
-    if (marcados.includes(num)) {
-      db.ref('salas/' + salaId + '/reacoes').push({
-        nome: jogador.nome,
-        foto: jogador.foto || null,
-        numero: num,
-        timestamp: Date.now()
-      });
-    }
-  } catch (erro) {
-    showToast('Não consegui salvar a marcação. Tente de novo.');
-  }
+  // a ponte guarda e reenvia sozinha até a TV confirmar
+  db.marcar(cartIdx, marcados);
+  if (marcados.includes(num)) db.reagir(num);
 }
 
 function atualizarContador(cartIdx) {
@@ -369,18 +362,11 @@ async function gritarBingo() {
   playSound('bingo');
   if (navigator.vibrate) navigator.vibrate([80, 40, 80, 40, 120]);
   try {
-    await comTempo(db.ref('salas/' + salaId + '/alertasBingo').push({
-      jogadorId: jogadorId,
-      jogadorNome: jogador.nome + ' ' + jogador.sobrenome,
-      foto: jogador.foto || null,
-      cartelaIndex: cartelaVencedora,
-      timestamp: Date.now()
-    }));
-    await db.ref('jogadores/' + jogadorId).update({ gritouBingo: true, cartelaVencedora: cartelaVencedora, ultimoResultado: null });
+    await comTempo(db.gritar(cartelaVencedora), 15000);
     jogador.gritouBingo = true;
     document.getElementById('telaVerificacao').classList.add('active');
   } catch (erro) {
-    showToast(mensagemErroFirebase(erro));
+    showToast(mensagemErro(erro));
   } finally {
     gritando = false;
   }
@@ -393,7 +379,6 @@ function escutarMudancas() {
   db.ref('salas/' + salaId).on('value', (snap) => {
     const s = snap.val();
     if (!s) {
-      mostrarErro('Sala não encontrada', 'Esta sala não existe ou foi encerrada.');
       return;
     }
     sala = s;
@@ -439,7 +424,7 @@ function escutarMudancas() {
   db.ref('salas/' + salaId + '/reacoes').on('child_added', (snap) => {
     const reacao = snap.val();
     if (!reacao || (reacao.timestamp || 0) < inicioReacoes) return;
-    if (reacao.nome !== jogador.nome) mostrarBalaoReacao(reacao);
+    mostrarBalaoReacao(reacao);
   });
 }
 

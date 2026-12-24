@@ -1,21 +1,10 @@
 /* Utilidades compartilhadas do telão e do celular. */
-const FIREBASE_CONFIG = {
-  apiKey: 'AIzaSyCPYcph6zvKD-pIrDSwlL378hJKQoz-r2I',
-  authDomain: 'bingo-16f47.firebaseapp.com',
-  databaseURL: 'https://bingo-16f47-default-rtdb.firebaseio.com',
-  projectId: 'bingo-16f47',
-  storageBucket: 'bingo-16f47.firebasestorage.app',
-  messagingSenderId: '549011622250',
-  appId: '1:549011622250:web:d86e8112d2d108f239fd13'
-};
-
 let TEMPO_MOSTRAR_LETRA = 3500;
 let TEMPO_MOSTRAR_NUMERO = 5000;
 if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('rapido')) {
   TEMPO_MOSTRAR_LETRA = 1200;
   TEMPO_MOSTRAR_NUMERO = 1600;
 }
-const LINK_FIREBASE = 'https://console.firebase.google.com/project/bingo-16f47/database';
 
 function esc(valor) {
   return String(valor ?? '').replace(/[&<>"']/g, (c) => ({
@@ -45,16 +34,6 @@ function novoId() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 }
 
-function iniciarFirebase() {
-  if (!window.firebase) throw new Error('SDK');
-  if (!firebase.apps || !firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
-  const db = firebase.database();
-  if (new URLSearchParams(location.search).has('emulador')) {
-    db.useEmulator('127.0.0.1', 9000);
-  }
-  return db;
-}
-
 function comTempo(promessa, ms) {
   const limite = ms || 12000;
   return new Promise((resolve, reject) => {
@@ -66,78 +45,19 @@ function comTempo(promessa, ms) {
   });
 }
 
-function mensagemErroFirebase(erro) {
+function mensagemErro(erro) {
   const msg = String((erro && (erro.message || erro.code)) || erro || '');
-  if (msg === 'SDK') return 'Não foi possível carregar o Firebase. Confira a internet e recarregue a página.';
-  if (msg === 'TIMEOUT' || /timeout/i.test(msg)) return 'O Firebase não respondeu. O Realtime Database pode estar desativado.';
-  if (/deactivat|desativad/i.test(msg)) return 'O Realtime Database deste projeto está desativado.';
-  if (/permission|denied/i.test(msg)) return 'O Firebase recusou a leitura ou a gravação. Confira as regras do banco.';
-  if (/network|offline|failed to get|unavailable/i.test(msg)) return 'Sem conexão com a internet.';
-  return 'Não foi possível falar com o Firebase.';
+  if (msg === 'SDK') return 'Não consegui carregar o jogo inteiro. Confira a internet e recarregue a página.';
+  if (msg === 'TIMEOUT') return 'O telão não respondeu. Confira a internet e se o Bingo está aberto na TV.';
+  return 'Algo deu errado. Tente de novo.';
 }
 
-function textoBannerFirebase(erro) {
-  const base = mensagemErroFirebase(erro);
-  if (/desativado|não respondeu|regras do banco/i.test(base)) {
-    return base + ' Ramon: no Firebase Console do projeto bingo-16f47, abra Realtime Database e toque em Reativar. Os dados da família continuam lá.';
-  }
-  return base;
-}
-
-let firebaseBloqueado = false;
-
-function definirBanner(texto, mostrarLink) {
+function definirBanner(texto) {
   const banner = document.getElementById('bannerSistema');
   const paragrafo = document.getElementById('bannerSistemaTexto');
-  const link = document.getElementById('bannerSistemaLink');
   if (!banner || !paragrafo) return;
-  if (!texto) {
-    if (firebaseBloqueado) return;
-    banner.hidden = true;
-    return;
-  }
-  paragrafo.textContent = texto;
-  banner.hidden = false;
-  if (link) link.hidden = !mostrarLink;
-}
-
-function vigiarFirebase(db, aoMudarConexao) {
-  let respondeu = false;
-  const marcar = () => { respondeu = true; };
-  db.ref('.info/connected').on('value', (snap) => {
-    const ligado = snap.val() === true;
-    if (ligado) {
-      marcar();
-      definirBanner('', false);
-    }
-    if (aoMudarConexao) aoMudarConexao(ligado && !firebaseBloqueado);
-  });
-  if (!new URLSearchParams(location.search).has('emulador')) {
-    fetch(FIREBASE_CONFIG.databaseURL + '/.json?shallow=true')
-      .then((res) => res.json())
-      .then((body) => {
-        if (body && body.error) {
-          firebaseBloqueado = true;
-          marcar();
-          definirBanner(textoBannerFirebase(new Error(body.error)), true);
-          if (aoMudarConexao) aoMudarConexao(false);
-        }
-      })
-      .catch(() => {});
-  }
-  comTempo(db.ref('salas').limitToFirst(1).once('value'), 8000).then(marcar).catch((erro) => {
-    marcar();
-    firebaseBloqueado = true;
-    definirBanner(textoBannerFirebase(erro), true);
-    if (aoMudarConexao) aoMudarConexao(false);
-  });
-  setTimeout(() => {
-    const banner = document.getElementById('bannerSistema');
-    if (!respondeu && (!banner || banner.hidden)) {
-      definirBanner(textoBannerFirebase(new Error('TIMEOUT')), true);
-      if (aoMudarConexao) aoMudarConexao(false);
-    }
-  }, 9000);
+  paragrafo.textContent = texto || '';
+  banner.hidden = !texto;
 }
 
 function desenharCapa(origem, tamanho, qualidade) {
@@ -205,14 +125,15 @@ function urlJogador(salaId) {
   url.search = '';
   url.hash = '';
   url.searchParams.set('sala', salaId);
-  if (new URLSearchParams(location.search).has('emulador')) url.searchParams.set('emulador', '1');
+  const broker = new URLSearchParams(location.search).get('broker');
+  if (broker) url.searchParams.set('broker', broker);
   return url.href;
 }
 
 function atualizarStatusConexao(ligado) {
   const el = document.getElementById('statusConexao');
   if (!el) return;
-  el.textContent = ligado ? 'Conectado' : 'Sem conexão';
+  el.textContent = ligado ? 'Conectado' : 'Conectando...';
   el.classList.toggle('ok', ligado);
   el.classList.toggle('ruim', !ligado);
 }

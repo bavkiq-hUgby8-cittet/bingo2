@@ -1,4 +1,4 @@
-/* Telão do operador — Bingo dos Veloso, Natal 2026. */
+/* Telão do operador, Bingo da Família, Natal 2026. */
 let db = null;
 let salaAtual = null;
 let salaAtualData = null;
@@ -23,18 +23,46 @@ const ouvintesJogo = [];
 
 document.addEventListener('DOMContentLoaded', iniciarOperador);
 
-function iniciarOperador() {
+async function iniciarOperador() {
+  ligarEventos();
+  criarBolasGlobo();
+  if (!(await souOUnicoTelao())) {
+    definirBanner('O Bingo já está aberto em outra aba deste navegador. Use aquela aba, ou feche-a e recarregue esta.');
+    atualizarStatusConexao(false);
+    document.querySelectorAll('#formSala button, .btn-reset').forEach((b) => { b.disabled = true; });
+    return;
+  }
   try {
-    db = iniciarFirebase();
+    db = Ponte.abrirTv();
   } catch (erro) {
-    definirBanner(textoBannerFirebase(erro), true);
+    definirBanner(mensagemErro(erro));
     atualizarStatusConexao(false);
     return;
   }
-  vigiarFirebase(db, atualizarStatusConexao);
+  db.ref('.info/connected').on('value', (snap) => {
+    atualizarStatusConexao(snap.val() === true);
+    if (snap.val() === true) definirBanner('');
+  });
+  setTimeout(() => {
+    if (!Ponte.conectado()) definirBanner('Sem ligação com os celulares. Confira a internet da TV.');
+  }, 15000);
   carregarSalas();
-  criarBolasGlobo();
-  ligarEventos();
+}
+
+/* Duas abas do telão no mesmo navegador mandariam estados diferentes para os celulares. */
+async function souOUnicoTelao() {
+  if (!navigator.locks) return true;
+  for (let i = 0; i < 6; i++) {
+    const consegui = await new Promise((ok) => {
+      navigator.locks.request('bingo-telao', { ifAvailable: true }, (trava) => {
+        ok(Boolean(trava));
+        return trava ? new Promise(() => {}) : undefined;
+      }).catch(() => ok(true));
+    });
+    if (consegui) return true;
+    await new Promise((ok) => setTimeout(ok, 400));
+  }
+  return false;
 }
 
 function ligarEventos() {
@@ -113,9 +141,9 @@ async function criarSala() {
   const nome = document.getElementById('nomeSala').value.trim();
   const cartelas = parseInt(document.getElementById('qtdCartelas').value, 10);
   if (!nome) { showToast('Digite o nome da sala!'); return; }
-  if (!db) { showToast(mensagemErroFirebase(new Error('SDK'))); return; }
+  if (!db) { showToast(mensagemErro(new Error('SDK'))); return; }
   showLoading();
-  const id = novoId();
+  const id = Ponte.idSala();
   try {
     await comTempo(db.ref('salas/' + id).set({
       nome: nome,
@@ -139,8 +167,7 @@ async function criarSala() {
     premioBase64 = null;
     showToast('Sala criada!');
   } catch (erro) {
-    definirBanner(textoBannerFirebase(erro), true);
-    showToast(mensagemErroFirebase(erro));
+    showToast(mensagemErro(erro));
   } finally {
     hideLoading();
   }
@@ -150,9 +177,6 @@ function carregarSalas() {
   db.ref('salas').on('value', (snap) => {
     salasCache = snap.val() || {};
     renderizarSalas();
-  }, (erro) => {
-    definirBanner(textoBannerFirebase(erro), true);
-    atualizarStatusConexao(false);
   });
   db.ref('jogadores').on('value', (snap) => {
     jogadoresCache = snap.val() || {};
@@ -279,7 +303,7 @@ async function atualizarCartelas(jogadorId, salaId) {
     showToast('Cartelas atualizadas!');
     verJogadores(salaId);
   } catch (erro) {
-    showToast(mensagemErroFirebase(erro));
+    showToast(mensagemErro(erro));
   } finally {
     hideLoading();
   }
@@ -317,7 +341,7 @@ async function iniciarJogo(salaId) {
     agendadoPara = '';
     entrarJogo(salaId);
   } catch (erro) {
-    showToast(mensagemErroFirebase(erro));
+    showToast(mensagemErro(erro));
   } finally {
     hideLoading();
   }
@@ -420,7 +444,7 @@ function agendarFases(salaId, inicio, num, letra) {
       girando: false
     });
   };
-  const falha = (erro) => showToast(mensagemErroFirebase(erro));
+  const falha = (erro) => showToast(mensagemErro(erro));
   const decorrido = Date.now() - inicio;
   const restaLetra = TEMPO_MOSTRAR_LETRA - decorrido;
   const restaTotal = TEMPO_MOSTRAR_LETRA + TEMPO_MOSTRAR_NUMERO - decorrido;
@@ -694,7 +718,7 @@ async function iniciarSorteio() {
     try {
       await comTempo(db.ref('salas/' + salaAtual).update({ girando: true, faseAnimacao: 'girando' }));
     } catch (erro) {
-      showToast(mensagemErroFirebase(erro));
+      showToast(mensagemErro(erro));
     } finally {
       sorteioTravado = false;
     }
@@ -807,7 +831,7 @@ async function verificarBingo(jogadorId, cartelaIndex, alertaId) {
     verificacaoAtual = { jogador: jogador, jogadorId: jogadorId, cartela: cartela, analise: analise, alertaId: alertaId };
     renderizarVerificacao();
   } catch (erro) {
-    showToast(mensagemErroFirebase(erro));
+    showToast(mensagemErro(erro));
   } finally {
     hideLoading();
   }
@@ -883,7 +907,7 @@ async function ignorarBingo(alertaId, jogadorId) {
       await db.ref('jogadores/' + jogadorId).update({ gritouBingo: false, cartelaVencedora: null, ultimoResultado: 'recusado' });
     }
   } catch (erro) {
-    showToast(mensagemErroFirebase(erro));
+    showToast(mensagemErro(erro));
   }
 }
 
@@ -915,7 +939,7 @@ async function declararGanhador() {
       showToast(nome + ' ganhou! O jogo continua...');
     }
   } catch (erro) {
-    showToast(mensagemErroFirebase(erro));
+    showToast(mensagemErro(erro));
   }
 }
 
@@ -985,7 +1009,7 @@ async function novoJogo() {
     ultimaLetra = null;
     showToast('Novo jogo! As marcações foram limpas.');
   } catch (erro) {
-    showToast(mensagemErroFirebase(erro));
+    showToast(mensagemErro(erro));
   } finally {
     hideLoading();
   }
@@ -1047,7 +1071,7 @@ async function encerrarSala(salaId) {
     if (salaAtual === salaId) voltarInicio();
     showToast('Sala encerrada.');
   } catch (erro) {
-    showToast(mensagemErroFirebase(erro));
+    showToast(mensagemErro(erro));
   } finally {
     hideLoading();
   }
@@ -1063,7 +1087,7 @@ async function resetarTudo() {
     if (salaAtual) voltarInicio();
     showToast('Tudo apagado.');
   } catch (erro) {
-    showToast(mensagemErroFirebase(erro));
+    showToast(mensagemErro(erro));
   } finally {
     hideLoading();
   }
